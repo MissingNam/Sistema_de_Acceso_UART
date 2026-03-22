@@ -18,15 +18,17 @@
 #include "EEPROM_UART/EEPROM.h"
 #include "EEPROM_UART/UART.h"
 
+// Banderas
 bool pressFlag = false;
 char pressedKey = 0;
 bool RxFlag = false;
 
-
+// Variables globales
 uint8_t current_number = 0;
 int numericKey = 0;
 uint8_t i = 0;
 
+// Arrays para palabras
 char tiempo[16];
 char clave[4] = {0};
 char rxBuffer[10];
@@ -39,7 +41,7 @@ uint8_t dia = 5;
 uint8_t hora = 13;
 uint8_t minuto = 30;
 volatile uint8_t tick = 0;
-uint8_t lastTick = 0;
+uint8_t lastTick = 0; 
 
 
 void setupPins();
@@ -48,6 +50,7 @@ void executeAction(char pressedKey);
 
 int main(void)
 {
+	// Setups iniciales
 	UART_init(BAUD_A, 8, DISABLED, MONOBIT, DISABLED, ENABLED);
 	setupPins();
 	_delay_ms(100);
@@ -57,6 +60,7 @@ int main(void)
 
 	while (1)
 	{
+		// Me canse de ser bueno, vamos a hacer polling
 		pressedKey = PressedKey();
 		if(pressedKey != 0){
 			PORTB &= ~(1<<5);
@@ -67,8 +71,10 @@ int main(void)
 			_delay_ms(50);  // anti-rebote al soltar
 		}
 		
+		// Actualizar el display de tiempo
 		writeTime();
 		
+		// Esto se hace cuando llega algo del serial
 		if(RxFlag)
 		{
 			lcd_goto_xy(0,0);
@@ -79,6 +85,8 @@ int main(void)
 	}
 }
 
+// Habilitar pin12 para poner alli la pantalla
+// init de los pnes del keypad e inializar los pines de los led
 void setupPins()
 {
 	DDRB |= (1<<4);
@@ -93,10 +101,13 @@ void setupPins()
 	
 }
 
+// Esto es cuando se presiona un boton del teclado
 void executeAction(char pressedKey)
 {
+	// Solo aceptamos numeros
 	if(pressedKey != '#' && pressedKey != '*' && pressedKey != 'A'&& pressedKey != 'B'&& pressedKey != 'C'&& pressedKey != 'D')
 	{
+		// Si hay menos de 3 aun se puede escribir, si no, no
 		if(current_number < 3)
 		{
 			if(current_number == 0)
@@ -106,14 +117,15 @@ void executeAction(char pressedKey)
 			lcd_goto_xy(0,current_number);
 			_delay_ms(20);
 			lcd_write_character(pressedKey);
-			
+			// Se guardan en clave para mas tarde
 			clave[current_number] = pressedKey;
-			
 			current_number++;
 		}
 		
 	} else if(pressedKey == '#')
 	{
+		// # es el enter, crea el numero y se lo manda a EEPROM para que revise que hay
+		// luego reinicia el arreglo de clave
 		numericKey = atoi(clave);
 		current_number = 0;
 		checkEEPROM(numericKey);
@@ -127,6 +139,7 @@ void executeAction(char pressedKey)
 	pressedKey = 0;
 }
 
+// Esto lo saque de internet
 void Timer1_init(void)
 {
 	TCCR1A = 0;
@@ -140,6 +153,8 @@ void Timer1_init(void)
 	sei();
 }
 
+// El de tiempo, solo tickea y apaga los leds si estaba encendidos
+// cada 5 segundos
 ISR(TIMER1_COMPA_vect){
 	// Esto se ejecuta cada 1 segundo
 	tick ++;
@@ -151,7 +166,8 @@ ISR(TIMER1_COMPA_vect){
 	}
 }
 
-
+// Esto se queda aqui hasta que se llega a un \n o \r en UART
+// Se guarda en rxBuffer para mas tarde
 ISR(USART_RX_vect)
 {
 	char c = UDR0;
@@ -170,9 +186,12 @@ ISR(USART_RX_vect)
 	}
 }
 
+// Esto revisa las claves
 void checkEEPROM(int llave)
 {
+	// Obtenemos la clave
 	unsigned char val = EEPROM_read(llave);
+	// Si es 0xFF es que no se ha escrito en esa ubicacion
 	if(val == 0xFF)
 	{
 		lcd_goto_xy(0,4);
@@ -190,8 +209,11 @@ void checkEEPROM(int llave)
 		
 		
 	} else {
+		// Este switch es un poco inecesario pero cuando me di cuenta
+		// ya estaba acometido
 		switch(val)
 		{
+			// El tipo 1 siempre tiene acceso
 			case 0x01:
 				lcd_goto_xy(0,4);
 				_delay_ms(20);
@@ -200,6 +222,7 @@ void checkEEPROM(int llave)
 				loggerCreator('A',llave);
 				break;
 			case 0x02:
+			// El tipo 2 solo entre 6 y 8
 				if(hora >= 6 && hora <= 20)
 				{
 					lcd_goto_xy(0,4);
@@ -216,6 +239,7 @@ void checkEEPROM(int llave)
 				} 
 				break;
 			case 0x03:
+			// El tipo 3 solo entre 9 y 12
 			if(hora >= 9 && hora <= 12)
 			{
 				lcd_goto_xy(0,4);
@@ -237,7 +261,8 @@ void checkEEPROM(int llave)
 	
 }
 
-
+// esto revisa si fue un 'A' acceso o 'R' rechazo, y la clave de quien lo intento
+// para formar un logger
 void loggerCreator(char tipo, int clave)
 {
 	if(tipo == 'A')
@@ -257,6 +282,9 @@ void loggerCreator(char tipo, int clave)
 	
 }
 
+// Esto va pasando el tiempo para actualizarse todo
+// segundo, minuto, hora, dia, mes y año, en ese orden
+// si es el maximo, lo regresa a 0 (o 1) y incrementa el siguiente
 void timePasses()
 {
 	if(tick == lastTick) return;  
@@ -308,6 +336,8 @@ void timePasses()
 	}
 }
 
+// Imprimir eb la segunda linea la fecha y hora
+// Formato: DD/MM/YY-HH:mm; porque segundos no cabian
 void writeTime(){
 	timePasses();
 	
@@ -320,21 +350,29 @@ void writeTime(){
 	lcd_goto_xy(0,0);
 }
 
+// Este revisa que llego del serial, tiene 2 modos
+// primero revisa que es el primer caracter, si no es '/' o '*', dice que es invalido
+// EL formato debe ser /xxx:x para creacion y *xxx para eliminacion
 void UARTAction()
 {
 	char keyStart = rxBuffer[0];
 	
 	if(keyStart == '/'){
+		// Extrae los siguientes tres caracteres
 		char newID[3];
 		newID[0] = rxBuffer[1];
 		newID[1] = rxBuffer[2];
 		newID[2] = rxBuffer[3];
 		
+		// Forma el numero con ellos, por esto un 6 debe ser 006.
 		int idCreation = atoi(newID);
 		
+		// Si el siguiente caracter no es ':', el comando es invalidado
 		if(rxBuffer[4] == ':')
 		{
+			// le resta '0' para pasarlo de char a numero (Revisar el ASCII si no me creen) 
 			uint8_t acces = rxBuffer[5] - '0';
+			// Recuerden desactivar y activar interrupciones al escribir en EEPROM
 			cli();
 			EEPROM_update(idCreation,acces);
 			sei();
@@ -344,6 +382,7 @@ void UARTAction()
 		}
 	} else if(keyStart == '*')
 	{
+		// si es * solo toma los siguientes 3 caracteres y poner 0xFF en la EEPROM
 		char newID[3];
 		newID[0] = rxBuffer[1];
 		newID[1] = rxBuffer[2];

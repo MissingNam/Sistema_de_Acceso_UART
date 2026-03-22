@@ -17,6 +17,11 @@ void Keypad_init(void)
 	PORTD |=  0xF0;   // pull-ups en columnas
 }
 
+// Si esto ,muestra cosas raras es porque se me hace que lo conecte mal en arduino
+// asi que lo reemapee porque no quize pensar en ello, si falla
+// se puede reemapear, ya que los pines B4 a B0 son columnas
+// D7 a D4 son las filas
+// Repito, SI FALLA O MUESTRA COSAS RARAS REEMAPEALO PARA PROTEUS, NO ESTA MAL CONECTADO
 char PressedKey(void)
 {
 	char key = 0;
